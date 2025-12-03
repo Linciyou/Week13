@@ -462,17 +462,17 @@ def main() -> None:
         token = st.text_input("CWA API Token", value=DEFAULT_TOKEN, type="password")
         ttl_minutes = st.slider("快取 TTL (分鐘)", min_value=1, max_value=60, value=10, step=1)
         filter_keyword = st.text_input("站名/站號關鍵字", "")
-        ignore_ssl = st.checkbox("忽略 SSL 憑證驗證（若環境有憑證問題再開）", value=False)
         force_refresh = st.button("重新整理（強制呼叫 API）")
-        st.caption("提示：折線圖需要多次重新整理累積資料；快取能減少 API 呼叫次數。")
+        st.caption(
+            "提示：折線圖需要多次重新整理累積資料；快取能減少 API 呼叫次數。已強制忽略 SSL 驗證（環境有憑證問題）。"
+        )
 
     if not token:
         st.warning("請輸入 CWA API token。")
         st.stop()
 
-    verify_ssl = not ignore_ssl
-    if ignore_ssl:
-        st.warning("已忽略 SSL 憑證驗證：僅在信任的網路環境下使用。")
+    verify_ssl = False  # 強制忽略 SSL 驗證以避免環境憑證錯誤
+    st.warning("已強制忽略 SSL 憑證驗證：僅在信任的網路環境下使用。")
 
     try:
         data, fetched_at, from_cache = fetch_dataset(dataset_key, token, ttl_minutes, force_refresh, verify_ssl)
