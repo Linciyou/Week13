@@ -76,14 +76,14 @@ def load_cache(dataset_id: str, ttl_minutes: int) -> Optional[Tuple[Dict[str, An
     return data, fetched_at
 
 
-def fetch_remote(meta: Dict[str, str], token: str) -> Dict[str, Any]:
+def fetch_remote(meta: Dict[str, str], token: str, verify_ssl: bool) -> Dict[str, Any]:
     if meta["type"] == "radar":
         url = f"https://opendata.cwa.gov.tw/fileapi/v1/opendataapi/{meta['id']}"
         params = {"Authorization": token, "downloadType": "WEB", "format": "JSON"}
     else:
         url = f"https://opendata.cwa.gov.tw/api/v1/rest/datastore/{meta['id']}"
         params = {"Authorization": token}
-    resp = requests.get(url, params=params, timeout=20)
+    resp = requests.get(url, params=params, timeout=20, verify=verify_ssl)
     resp.raise_for_status()
     data = resp.json()
     if meta["type"] != "radar" and not data.get("success"):
@@ -92,14 +92,16 @@ def fetch_remote(meta: Dict[str, str], token: str) -> Dict[str, Any]:
     return data
 
 
-def fetch_dataset(dataset_key: str, token: str, ttl_minutes: int, force_refresh: bool) -> Tuple[Dict[str, Any], str, bool]:
+def fetch_dataset(
+    dataset_key: str, token: str, ttl_minutes: int, force_refresh: bool, verify_ssl: bool
+) -> Tuple[Dict[str, Any], str, bool]:
     meta = DATASETS[dataset_key]
     if not force_refresh:
         cached = load_cache(meta["id"], ttl_minutes)
         if cached:
             data, fetched_at = cached
             return data, fetched_at, True
-    data = fetch_remote(meta, token)
+    data = fetch_remote(meta, token, verify_ssl)
     return data, datetime.utcnow().isoformat(), False
 
 
@@ -460,6 +462,7 @@ def main() -> None:
         token = st.text_input("CWA API Token", value=DEFAULT_TOKEN, type="password")
         ttl_minutes = st.slider("快取 TTL (分鐘)", min_value=1, max_value=60, value=10, step=1)
         filter_keyword = st.text_input("站名/站號關鍵字", "")
+        ignore_ssl = st.checkbox("忽略 SSL 憑證驗證（若環境有憑證問題再開）", value=False)
         force_refresh = st.button("重新整理（強制呼叫 API）")
         st.caption("提示：折線圖需要多次重新整理累積資料；快取能減少 API 呼叫次數。")
 
@@ -467,8 +470,12 @@ def main() -> None:
         st.warning("請輸入 CWA API token。")
         st.stop()
 
+    verify_ssl = not ignore_ssl
+    if ignore_ssl:
+        st.warning("已忽略 SSL 憑證驗證：僅在信任的網路環境下使用。")
+
     try:
-        data, fetched_at, from_cache = fetch_dataset(dataset_key, token, ttl_minutes, force_refresh)
+        data, fetched_at, from_cache = fetch_dataset(dataset_key, token, ttl_minutes, force_refresh, verify_ssl)
     except Exception as exc:  # noqa: BLE001
         st.error(f"取得資料時發生錯誤：{exc}")
         st.stop()
